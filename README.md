@@ -1,9 +1,3 @@
-# 💰 Expense Splitter Challenge
-
-## Time Limit: 2 hours
-
-Welcome to the Expense Splitter coding challenge! Your task is to build a fully functional React + TypeScript application that helps groups of people track and split expenses.
-
 ## 🚀 Getting Started
 
 ### Setup
@@ -26,196 +20,208 @@ Welcome to the Expense Splitter coding challenge! Your task is to build a fully 
    npm test
    ```
 
-## 📖 Application Overview
+   
+## Approach & Architecture Decisions
 
-The Expense Splitter helps groups of people (roommates, friends on trips, etc.) track shared expenses and calculate who owes whom. Users can:
+### State Management Choice
 
-1. Manage a group of people
-2. Record expenses paid by members of the group
-3. Specify how each expense should be split
-4. See calculated balances and suggested settlements
+**Decision:** Used `useState` hook with state lifted to the `App.tsx` component (prop drilling pattern).
 
-The application currently displays initial sample data but needs full functionality implemented.
+**Rationale:**
+- The application is small with only 4 main components
+- State needs to be shared between components, but the component tree is shallow
+- No need for complex state management libraries (Redux, Zustand, etc.) for this kind of scope
+- Simple to understand and maintain 
+- All state updates happen in one place (`App.tsx`), keeping it easy to track data flow
 
-**📸 Visual Reference:** See the `screenshots/` folder for images of what the completed application should look like. These screenshots show all features working and can help you understand the requirements.
+**Alternative Considered:**
+- Context API: Would eliminate prop drilling but adds complexity for a small app
+- State management library: Overkill for this application size
 
-## 📋 Detailed Requirements
+### Component Architecture
 
-### 1. People Management
+**Structure:**
+```
+App.tsx (State Management)
+├── PeopleManager.tsx (People CRUD)
+├── ExpenseForm.tsx (Expense Creation)
+├── BalanceView.tsx (Balance Display & Calculations)
+└── ExpenseList.tsx (Expense Display & Deletion)
+```
 
-**What it does:** Manage the list of people in the expense-sharing group.
+**Design Principles:**
+- **Single Responsibility:** Each component has one clear purpose
+- **Controlled Components:** All form inputs are controlled via React state
+- **Props Down, Events Up:** Data flows down via props, actions flow up via callbacks
+- **Separation of Concerns:** Business logic (calculations) separated into `utils/calculations.ts`
 
-**Required Operations:**
+### Data Flow Pattern
 
-- **Add Person:** Users should be able to add new people to the group by entering their name
-- **Remove Person:** Users should be able to remove people from the group
-- **Display List:** Show all current members with their names
+1. **State Definition:** All shared state (people, expenses) lives in `App.tsx`
+2. **State Updates:** Handler functions in `App.tsx` update state
+3. **Component Communication:** 
+   - PeopleManager adds/removes people → updates state → ExpenseForm dropdowns update
+   - ExpenseForm adds expense → updates state → BalanceView and ExpenseList update
+   - ExpenseList deletes expense → updates state → BalanceView recalculates
 
-**User Experience:**
+### Balance Calculation Algorithm
 
-- The form should clear after successfully adding a person
-- Users should receive feedback when operations succeed or fail
-- The current count of members should be visible
+**Approach:**
+- **Net Balance Calculation:** For each person, track:
+  - Positive contributions: Amount they paid (added to balance)
+  - Negative contributions: Their share of expenses (subtracted from balance)
+  - Net = Paid - Owed
 
----
+**Implementation:**
+- Single pass through expenses
+- For each expense:
+  - Add full amount to `paidBy` person's balance
+  - Subtract each person's share from their balance
+- Result: Net balance for each person (positive = owed money, negative = owes money)
 
-### 2. Expense Management
+### Debt Simplification Algorithm
 
-**What it does:** Record and track expenses paid by group members.
+**Approach:** Greedy algorithm used to minimize transactions
 
-**Required Data for Each Expense:**
+**Algorithm Steps:**
+1. Added separate people into creditors (positive balance) and debtors (negative balance)
+2. Sorted both lists by amount (largest first)
+3. Match largest creditor with largest debtor
+4. Create settlement for the minimum of the two amounts
+5. Reduce both amounts and continue until all debts are settled
 
-- **Description:** What the expense was for (e.g., "Dinner at restaurant")
-- **Amount:** The monetary value in dollars
-- **Paid By:** Which person paid for this expense
-- **Date:** When the expense occurred
-- **Split Between:** Which people should share this expense
-- **Split Type:** How the expense should be divided
-  - **Equal Split:** Divide amount equally among selected people
-  - **Custom Split:** Specify exact amounts for each person
+**Example:**
+- Alice owes Bob $20, Bob owes Charlie $20
+- Bob has net balance of $0 (paid $20, owes $20)
+- Alice has -$20, Charlie has +$20
+- Simplified: Alice pays Charlie $20 (one transaction instead of two)
 
-**Required Operations:**
+**Time Complexity:** O(n log n) due to sorting, where n is number of people
+**Space Complexity:** O(n) for storing creditors and debtors
 
-- **Add Expense:** Create a new expense record with all required fields
-- **Delete Expense:** Remove an expense from the list
-- **View Details:** Display expense information including who paid and how it's split
+### Form Validation Strategy
 
-**User Experience:**
+**Client-Side Validation:**
+- Required field validation (description, amount, paidBy, date)
+- Numeric validation (amount must be positive)
+- Business logic validation (custom amounts must total expense amount)
+- User feedback via inline error messages
 
-- The form should provide all necessary input fields
-- Display existing expenses in a clear, readable format
-- Show the total count of expenses
+**Validation Points:**
+- On form submission (prevent invalid data entry)
+- Real-time feedback for better UX
+- Clear error messages explaining what's wrong
 
----
+### User Experience Enhancements
 
-### 3. Balance Calculation & Display
+**Feedback Mechanisms:**
+- Success messages (green) for successful operations
+- Error messages (red) for validation failures
+- Warning messages (yellow) for edge cases
+- Auto-dismissing messages (3 seconds) to avoid clutter
+- Confirmation dialogs for destructive actions (delete expense)
 
-**What it does:** Calculate and display financial balances for the group.
-
-**Required Calculations:**
-
-- **Individual Balances:** For each person, calculate:
-  - Total amount they paid for all expenses
-  - Total amount they owe based on their share of expenses
-  - Net balance (positive if owed money, negative if owing money)
-
-- **Total Group Spending:** Sum of all expense amounts
-
-- **Debt Simplification:** Calculate the minimum number of transactions needed to settle all debts
-  - Example: If Alice owes Bob $20 and Bob owes Charlie $20, simplify to Alice pays Charlie $20
-
-**Required Displays:**
-
-- **Total Group Spending:** Show the overall sum
-- **Individual Balances:** For each person show:
-  - Their name
-  - Whether they are owed money, owe money, or are settled up
-  - The amount
-- **Suggested Settlements:** Show simplified transactions (who should pay whom and how much)
-
----
-
-### 4. State Management & Data Flow
-
-**Challenge:** Components need to share data and communicate changes.
-
-**Current State:**
-
-- Components currently use `initialData.ts` for display only
-- No data flows between components
-- User actions don't update the application state
-
-**What You Need to Implement:**
-
-- **Shared State:** People and expenses data needs to be accessible across components
-- **State Updates:** When users add/remove people or expenses, all relevant components should update
-- **Component Communication:** Changes in one component should reflect in others
-  - Adding a person in PeopleManager should update the dropdowns in ExpenseForm
-  - Adding an expense should update the balances in BalanceView
-  - The expense list in ExpenseList should reflect all expenses
-
-**Data Structure Reference:**
-
-- See `src/types.ts` for TypeScript interfaces
-- See `src/initialData.ts` for example data structure
-
----
-
-### 5. UI/UX Requirements
+**Empty States:**
+- Helpful messages when no people/expenses exist
+- Guidance on what to do next
 
 **Responsive Design:**
+- Mobile-first approach with Tailwind CSS breakpoints
+- Flexible layout that stacks on mobile, side-by-side on desktop
+- Responsive text sizes and padding
 
-- Application should work on mobile devices (phone screens)
-- Application should work on desktop/laptop screens
-- Layout should adapt appropriately to different screen sizes
+## 🔧 Technical Decisions
 
-**User Feedback:**
+### React Patterns
 
-- Users should know when their actions succeed
-- Users should be informed when operations cannot be completed
-- Loading states or transitions should feel smooth
+- **Functional Components:** All components are functional with hooks
+- **Event Handling:** Proper event typing (`FormEvent`, `MouseEvent`)
+- **State Updates:** Immutable state updates (spread operator, filter, map)
 
-**Intuitive Interface:**
+### Code Organization
 
-- Forms should be easy to understand and fill out
-- Navigation between different sections should be clear
-- Information should be displayed in a logical, organized manner
+- **Utility Functions:** Separated calculation logic into `utils/calculations.ts`
+- **Component Files:** One component per file, clear naming
+- **Import Organization:** Grouped imports (React, components, types, utils)
 
----
+### Styling Approach
 
-### 6. Code Quality Requirements
+- **Tailwind CSS:** Utility-first CSS framework
+- **Responsive Classes:** Used Tailwind's responsive prefixes (`md:`, `lg:`)
+- **Consistent Design:** Reused color scheme and spacing throughout
+- **Hover Effects:** Added subtle transitions for better UX
 
-**TypeScript:**
+## 📝 Assumptions Made
 
-- Use proper types from `types.ts`
-- Add additional types as needed
-- Avoid `any` types where possible
+### Business Logic Assumptions
 
-**React Best Practices:**
+1. **Person Removal:**
+   - **Assumption:** Cannot remove a person if they are involved in any expenses (as payer or in split)
+   - **Rationale:** Prevents data inconsistency and maintains expense history integrity
+   - **Alternative Considered:** Could allow removal and handle orphaned expenses, but chose stricter validation
 
-- Use appropriate hooks for state management
-- Follow React conventions for component structure
-- Handle side effects properly
+2. **Expense Deletion:**
+   - **Assumption:** Deleting an expense immediately recalculates all balances
+   - **Rationale:** Users expect real-time balance updates
+   - **No Undo:** No undo functionality implemented (could be added for production)
 
-**Clean Code:**
+3. **Balance Precision:**
+   - **Assumption:** Balances rounded to 2 decimal places for display
+   - **Rationale:** Standard currency formatting
+   - **Internal Calculations:** Use full precision, only round for display
 
-- Components should have single, clear responsibilities
-- Code should be readable and maintainable
-- Remove unused code and console logs
+4. **Debt Simplification:**
+   - **Assumption:** Greedy algorithm is sufficient (may not always find absolute minimum)
+   - **Rationale:** Good enough for most cases, simpler to implement
+   - **Note:** For production, could use more sophisticated algorithms (graph-based)
 
-## 🏗 Project Structure
+5. **Custom Split Validation:**
+   - **Assumption:** Custom amounts must exactly total the expense amount (within 0.01 tolerance)
+   - **Rationale:** Prevents accounting errors
+   - **User Experience:** Clear error message if totals don't match
 
-```
-src/
-├── components/
-│   ├── PeopleManager.tsx    # Add/remove people
-│   ├── ExpenseForm.tsx      # Add new expenses
-│   ├── BalanceView.tsx      # Show balances and settlements
-│   └── ExpenseList.tsx      # List and manage expenses
-├── types.ts                # TypeScript type definitions
-├── App.tsx                 # Main app component
-├── initialData.ts          # Sample data for reference
-└── main.tsx               # App entry point
-```
+6. **Minimum People:**
+   - **Assumption:** Need at least 2 people to create expenses
+   - **Rationale:** Expense splitting requires multiple people
+   - **UX:** Form disabled and warning shown if less than 2 people
 
-## 🎯 What We're Looking For
+### Technical Assumptions
 
-- **Problem-Solving:** How you approach building features from scratch
-- **Architecture Decisions:** How you structure data flow and state management
-- **TypeScript Usage:** Proper typing and type safety
-- **React Proficiency:** Effective use of React patterns and hooks
-- **Code Organization:** Clean, maintainable code structure
-- **Attention to Detail:** Complete features that work correctly
-- **UI/UX Sense:** User-friendly interface design
-- **Responsive Design:** Mobile and desktop compatibility
+1. **Floating Point Precision:**
+   - **Assumption:** Using 0.01 threshold for "settled" balances
+   - **Rationale:** Handles floating point precision issues (e.g., 0.1 + 0.2 = 0.30000000000000004)
+   - **Display:** Always shows 2 decimal places
 
-## 📝 Submission Guidelines
+2. **State Persistence:**
+   - **Assumption:** No persistence layer (localStorage, backend)
+   - **Rationale:** Challenge requirement - in-memory state only
+   - **Note:** Easy to add localStorage persistence if needed
 
-1. Ensure the application runs without errors
-2. Test all features to verify they work correctly
-3. Commit your changes with clear, descriptive messages
-4. Include brief notes about your approach (state management choice, architecture decisions, etc.)
-5. List any assumptions you made
-6. Note any incomplete features or known issues
+3. **Error Handling:**
+   - **Assumption:** Client-side validation sufficient
+   - **Rationale:** No backend, so all validation is client-side
+   - **Edge Cases:** Handled gracefully with user feedback
 
-Good luck! 🍀
+4. **Performance:**
+   - **Assumption:** Small datasets (dozens of people/expenses, not thousands)
+   - **Rationale:** For personal expense tracking, not enterprise scale
+   - **Optimization:** No memoization needed at this scale
+
+### UI/UX Assumptions
+
+1. **User Feedback:**
+   - **Assumption:** Users need immediate feedback on actions
+   - **Rationale:** Reduces uncertainty and improves confidence
+   - **Implementation:** Success/error messages, confirmation dialogs
+
+2. **Form Usability:**
+   - **Assumption:** Users may make mistakes, need validation help
+   - **Rationale:** Better UX than silent failures
+   - **Implementation:** Clear error messages, disabled states, helpful hints
+
+3. **Data Display:**
+   - **Assumption:** Users want to see details but not overwhelmed
+   - **Rationale:** Balance between information density and readability
+   - **Implementation:** Expandable expense details, color-coded balances
+
+
